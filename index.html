@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="color-scheme" content="light only">
+    <title>Dice Roll — Тренажер усного рахунку</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Жорсткий захист від примусової інверсії кольорів браузером і розширеннями */
+        html, body {
+            color-scheme: light only !important;
+            forced-color-adjust: none !important;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #161B33 !important;
+            color: #FFFFFF !important;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        * {
+            box-sizing: border-box;
+            forced-color-adjust: none !important;
+        }
+
+        .mono-num {
+            font-variant-numeric: tabular-nums;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        /* Контейнер безпечного нижнього відступу для мобільних браузерів */
+        .app-shell {
+            height: 100dvh;
+            padding-top: max(10px, env(safe-area-inset-top, 10px));
+            padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
+        }
+
+        /* Анімації зворотного зв'язку при введенні */
+        @keyframes shakeBox {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+
+        .input-error {
+            animation: shakeBox 0.28s ease-in-out;
+            border-color: #EF4444 !important;
+            background-color: rgba(239, 68, 68, 0.2) !important;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35) !important;
+        }
+
+        .input-success {
+            border-color: #10B981 !important;
+            background-color: rgba(16, 185, 129, 0.25) !important;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.4) !important;
+        }
+
+        /* Кнопки екранної клавіатури з чітким контрастом */
+        .pad-key {
+            background-color: #F8FAFC !important;
+            color: #0F172A !important;
+            box-shadow: 0 3px 0 #94A3B8;
+            transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
+        }
+
+        .pad-key:active, .pad-key.is-pressed {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #94A3B8;
+            background-color: #E2E8F0 !important;
+        }
+
+        .pad-clear {
+            background-color: #FEE2E2 !important;
+            color: #B91C1C !important;
+            box-shadow: 0 3px 0 #FCA5A5;
+        }
+
+        .pad-clear:active, .pad-clear.is-pressed {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #FCA5A5;
+            background-color: #FECACA !important;
+        }
+
+        /* Скляні панелі з фіксованим кольором */
+        .panel-surface {
+            background-color: rgba(255, 255, 255, 0.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        }
+
+        /* Прибираємо стрілки у числових інпутів налаштувань */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center">
+
+    <!-- Головний адаптивний каркас -->
+    <div class="app-shell w-full max-w-[440px] md:max-w-[880px] px-3 md:px-6 flex flex-col justify-between gap-2 md:gap-5">
+
+        <!-- 1. ВЕРХНЯ ПАНЕЛЬ СТАТУСУ, МОВИ ТА РЕКОРДІВ -->
+        <header class="shrink-0 flex flex-col gap-1.5 md:gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <!-- Перемикач режиму: Налаштовуваний раунд (N кидків) АБО Нескінченність (∞) -->
+                    <div class="flex items-center bg-[#0D1021] p-0.5 rounded-xl border border-white/15 text-xs md:text-sm font-extrabold">
+                        <button type="button" id="btn-mode-rolls" onclick="setGameMode('rolls')" class="px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-white text-[#161B33] transition-all cursor-pointer">
+                            5 кидків
+                        </button>
+                        <button type="button" id="btn-mode-endless" onclick="setGameMode('endless')" class="px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg text-slate-300 hover:text-white transition-all cursor-pointer">
+                            ∞ Серія
+                        </button>
+                    </div>
+
+                    <!-- Перемикач мови (UA / EN) поза налаштуваннями раунду -->
+                    <div class="flex items-center bg-[#0D1021] p-0.5 rounded-xl border border-white/15 text-[11px] md:text-xs font-extrabold" role="group" aria-label="Language">
+                        <button type="button" id="btn-lang-uk" onclick="setLanguage('uk')" class="px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg bg-white text-[#161B33] transition-all cursor-pointer">UA</button>
+                        <button type="button" id="btn-lang-en" onclick="setLanguage('en')" class="px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-slate-300 hover:text-white transition-all cursor-pointer">EN</button>
+                    </div>
+
+                    <!-- Кнопка виходу з поточного раунду в стартове меню -->
+                    <button type="button" id="btn-exit-round" onclick="exitToStartMenu()" class="hidden flex items-center justify-center bg-[#0D1021] hover:bg-rose-500/20 hover:border-rose-400/40 active:scale-95 transition-all px-2.5 py-1 md:px-3 md:py-1.5 rounded-xl border border-white/15 text-xs md:text-sm font-extrabold text-slate-300 hover:text-rose-300 cursor-pointer" title="Вийти в меню">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Найкращий рекорд або серія (відкриває таблицю лідерства) -->
+                <button type="button" id="best-record-badge" onclick="openRecordsModal()" class="mono-num text-xs md:text-sm font-bold text-amber-300 bg-[#0D1021] hover:bg-white/10 active:scale-95 transition-all px-2.5 py-1 md:px-3.5 md:py-1.5 rounded-xl border border-white/15 cursor-pointer" title="Відкрити таблицю рекордів">
+                    🏆 Рекорд: —
+                </button>
+            </div>
+
+            <!-- Смуга індикаторів: Спроби (або Серія в ∞) | Раунд | Таймер -->
+            <div class="grid grid-cols-3 items-center bg-[#0D1021] border border-white/15 rounded-xl px-3 py-1.5 md:px-5 md:py-2.5">
+                <div id="lives-container" class="flex items-center gap-1 md:gap-1.5 text-sm md:text-lg font-extrabold">
+                    <span class="text-rose-500">❤️</span>
+                    <span class="text-rose-500">❤️</span>
+                    <span class="text-rose-500">❤️</span>
+                </div>
+
+                <div class="text-center">
+                    <span id="round-counter" class="mono-num bg-white/10 text-white text-xs md:text-base font-extrabold px-2.5 py-0.5 md:px-3.5 md:py-1 rounded-lg">
+                        1 / 5
+                    </span>
+                </div>
+
+                <div id="timer-wrapper" class="flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-emerald-400 transition-colors">
+                    <span id="timer-icon">⏱</span>
+                    <span id="timer-text">00.00s</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. ОСНОВНА РОБОЧА ОБЛАСТЬ -->
+        <main class="flex-1 min-h-0 flex flex-col md:flex-row items-stretch justify-between gap-2 md:gap-6 relative">
+
+            <!-- ЛІВИЙ / ВЕРХНІЙ БЛОК: Ігрове поле з Canvas кубиків (+ поле суми на мобільному) -->
+            <section id="arena-panel" class="panel-surface flex-1 min-h-0 rounded-2xl md:rounded-3xl p-2.5 md:p-6 flex items-center justify-center relative">
+                
+                <div class="w-full h-full flex flex-row md:flex-col items-center justify-center gap-3 sm:gap-5 md:gap-4">
+                    
+                    <!-- Контейнер для HTML5 Canvas з 4 об'ємними білими кубиками -->
+                    <div id="canvas-wrapper" class="flex items-center justify-center shrink-0">
+                        <canvas id="dice-canvas" class="block rounded-2xl"></canvas>
+                    </div>
+
+                    <!-- Віконце введення суми (на мобільному праворуч від кісток) -->
+                    <div class="flex md:hidden flex-col items-center justify-center w-[108px] shrink-0">
+                        <span id="mobile-sum-label" class="text-[11px] uppercase tracking-wider font-extrabold text-slate-300 mb-1">Сума</span>
+                        <div id="mobile-answer-box" class="w-full h-[68px] rounded-2xl bg-[#0D1021] border-2 border-white/25 flex items-center justify-center mono-num text-3xl font-black text-white transition-all">
+                            <span id="mobile-answer-text" class="text-slate-500">?</span>
+                        </div>
+                        <span id="mobile-hint" class="mt-1 text-[11px] font-bold text-slate-400 h-4">4 – 24</span>
+                    </div>
+
+                </div>
+
+                <!-- Стартовий оверлей поверх арени -->
+                <div id="start-screen" class="absolute inset-0 bg-[#161B33]/95 rounded-2xl md:rounded-3xl flex flex-col items-center justify-center text-center p-4 z-10">
+                    <div id="start-mode-pill" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs md:text-sm font-bold mb-2">
+                        <span>🎲</span> 5 кидків • Без ліміту часу
+                    </div>
+                    <h1 class="text-xl md:text-3xl font-black tracking-tight text-white mb-1.5">DICE ROLL</h1>
+                    <p id="start-desc" class="text-slate-300 text-xs md:text-base max-w-[320px] md:max-w-[400px] mb-3 md:mb-5 leading-snug">
+                        Швидко склади крапки на 4 білих кубиках. При введенні правильної суми перехід до наступного кидка відбувається миттєво!
+                    </p>
+                    <div class="flex flex-col sm:flex-row items-center gap-2">
+                        <button type="button" id="btn-start-play" onclick="startGame()" class="bg-white text-[#161B33] hover:bg-slate-100 active:scale-95 transition-all font-black text-sm md:text-lg px-8 py-3 md:px-10 md:py-4 rounded-2xl shadow-[0_4px_0_#94A3B8] uppercase tracking-wider cursor-pointer">
+                            Грати
+                        </button>
+                        <button type="button" id="btn-start-settings" onclick="openSettingsModal()" class="bg-white/10 hover:bg-white/15 text-white border border-white/20 active:scale-95 transition-all font-bold text-xs md:text-sm px-4 py-2.5 md:py-3.5 rounded-2xl cursor-pointer">
+                            ⚙ Налаштування раунду
+                        </button>
+                    </div>
+                    <span id="start-kbd-hint" class="hidden md:inline-block mt-3 text-xs text-slate-400">Можна натиснути Enter або Пробіл</span>
+                </div>
+            </section>
+
+            <!-- ПРАВИЙ / НИЖНІЙ БЛОК: Поле суми (на ПК) + Екранна цифрова клавіатура -->
+            <section class="shrink-0 md:w-[370px] flex flex-col justify-between gap-2 md:gap-4">
+
+                <!-- Віконце введення суми для ПК -->
+                <div class="hidden md:flex panel-surface rounded-2xl px-5 py-3.5 items-center justify-between">
+                    <div>
+                        <div id="desktop-sum-label" class="text-xs uppercase tracking-wider font-extrabold text-slate-300">Сума 4 кубиків</div>
+                        <div id="desktop-hint" class="text-xs font-bold text-slate-400 mt-0.5">4 – 24</div>
+                    </div>
+                    <div id="desktop-answer-box" class="min-w-[116px] h-[64px] px-4 rounded-2xl bg-[#0D1021] border-2 border-white/25 flex items-center justify-center mono-num text-4xl font-black text-white transition-all">
+                        <span id="desktop-answer-text" class="text-slate-500">?</span>
+                    </div>
+                </div>
+
+                <!-- Цифрова клавіатура 3x4 -->
+                <div class="grid grid-cols-3 gap-1.5 sm:gap-2 md:gap-2.5 h-[196px] sm:h-[224px] md:flex-1 md:min-h-[260px]">
+                    <button type="button" data-key="1" onclick="handleDigit('1')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">1</button>
+                    <button type="button" data-key="2" onclick="handleDigit('2')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">2</button>
+                    <button type="button" data-key="3" onclick="handleDigit('3')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">3</button>
+
+                    <button type="button" data-key="4" onclick="handleDigit('4')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">4</button>
+                    <button type="button" data-key="5" onclick="handleDigit('5')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">5</button>
+                    <button type="button" data-key="6" onclick="handleDigit('6')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">6</button>
+
+                    <button type="button" data-key="7" onclick="handleDigit('7')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">7</button>
+                    <button type="button" data-key="8" onclick="handleDigit('8')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">8</button>
+                    <button type="button" data-key="9" onclick="handleDigit('9')" class="pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">9</button>
+
+                    <button type="button" data-key="0" onclick="handleDigit('0')" class="col-span-2 pad-key rounded-xl md:rounded-2xl font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center cursor-pointer">0</button>
+                    <button type="button" id="btn-pad-clear" data-key="Backspace" onclick="handleClear()" class="pad-clear rounded-xl md:rounded-2xl font-black text-lg sm:text-xl md:text-2xl flex items-center justify-center cursor-pointer" title="Стерти">⌫</button>
+                </div>
+
+            </section>
+        </main>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО НАЛАШТУВАНЬ РАУНДУ -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-[#0A0D1C]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-[400px] bg-[#1E2444] border border-white/20 rounded-3xl p-5 md:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg md:text-xl font-black text-white flex items-center gap-2">
+                    <span>⚙</span> <span id="settings-modal-title">Налаштування раунду</span>
+                </h2>
+                <button type="button" onclick="closeSettingsModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 font-bold flex items-center justify-center cursor-pointer">✕</button>
+            </div>
+
+            <!-- Блок 1: Кількість кидків -->
+            <div class="mb-4">
+                <label id="settings-rolls-label" class="block text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2">
+                    Кількість кидків (1 – 100)
+                </label>
+                <div class="grid grid-cols-4 gap-1.5 mb-2">
+                    <button type="button" onclick="selectRollPreset(3)" data-roll-preset="3" class="roll-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">3</button>
+                    <button type="button" onclick="selectRollPreset(5)" data-roll-preset="5" class="roll-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">5</button>
+                    <button type="button" onclick="selectRollPreset(10)" data-roll-preset="10" class="roll-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">10</button>
+                    <button type="button" onclick="selectRollPreset(20)" data-roll-preset="20" class="roll-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">20</button>
+                </div>
+                <div class="flex items-center gap-2 bg-[#0D1021] border border-white/20 rounded-xl px-3 py-2">
+                    <span id="settings-custom-rolls-label" class="text-xs font-bold text-slate-400">Своє число:</span>
+                    <input id="custom-rolls-input" type="number" min="1" max="100" value="5" oninput="onCustomRollsInput(this.value)" class="w-full bg-transparent text-right mono-num font-black text-base text-white focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Блок 2: Ліміт часу -->
+            <div class="mb-5">
+                <label id="settings-time-label" class="block text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2">
+                    Ліміт часу на всі кидки
+                </label>
+                <div class="grid grid-cols-4 gap-1.5 mb-2">
+                    <button type="button" id="time-preset-0" onclick="selectTimePreset(0)" data-time-preset="0" class="time-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">∞ Без</button>
+                    <button type="button" id="time-preset-10" onclick="selectTimePreset(10)" data-time-preset="10" class="time-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">10с</button>
+                    <button type="button" id="time-preset-15" onclick="selectTimePreset(15)" data-time-preset="15" class="time-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">15с</button>
+                    <button type="button" id="time-preset-30" onclick="selectTimePreset(30)" data-time-preset="30" class="time-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 cursor-pointer">30с</button>
+                </div>
+                <div class="flex items-center gap-2 bg-[#0D1021] border border-white/20 rounded-xl px-3 py-2">
+                    <span id="settings-custom-time-label" class="text-xs font-bold text-slate-400">Свій ліміт (сек, 0 = ∞):</span>
+                    <input id="custom-time-input" type="number" min="0" max="600" value="0" oninput="onCustomTimeInput(this.value)" class="w-full bg-transparent text-right mono-num font-black text-base text-white focus:outline-none">
+                </div>
+            </div>
+
+            <button type="button" id="btn-settings-apply" onclick="applySettingsOnly()" class="w-full bg-white text-[#161B33] hover:bg-slate-100 active:scale-95 transition-all font-black text-sm md:text-base py-3 rounded-2xl shadow-[0_4px_0_#94A3B8] uppercase tracking-wider cursor-pointer">
+                Застосувати
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО ЛІДЕРСТВА -->
+    <div id="records-modal" class="hidden fixed inset-0 bg-[#0A0D1C]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-[430px] bg-[#1E2444] border border-white/20 rounded-3xl p-5 md:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg md:text-xl font-black text-white flex items-center gap-2">
+                    <span>🏆</span> <span id="records-modal-title">Лідерство</span>
+                </h2>
+                <button type="button" onclick="closeRecordsModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 font-bold flex items-center justify-center cursor-pointer">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 bg-[#0D1021] p-1 rounded-2xl border border-white/15 mb-4 text-xs md:text-sm font-extrabold">
+                <button type="button" id="tab-rec-rolls" onclick="switchRecordsTab('rolls')" class="py-2 rounded-xl bg-white text-[#161B33] transition-all cursor-pointer">
+                    Налаштовувана
+                </button>
+                <button type="button" id="tab-rec-endless" onclick="switchRecordsTab('endless')" class="py-2 rounded-xl text-slate-300 hover:text-white transition-all cursor-pointer">
+                    ∞ Нескінченність
+                </button>
+            </div>
+
+            <div id="records-panel-rolls" class="space-y-2 max-h-[260px] overflow-y-auto pr-0.5"></div>
+
+            <div id="records-panel-endless" class="hidden space-y-2.5">
+                <div class="bg-[#0D1021] border border-white/15 rounded-2xl p-3.5 flex items-center justify-between">
+                    <div>
+                        <div id="rec-best-roll-title" class="text-[11px] uppercase tracking-wider font-extrabold text-slate-400">Найкращий кидок</div>
+                        <div id="rec-best-roll-sub" class="text-xs text-slate-300 mt-0.5">Найшвидша правильна відповідь</div>
+                    </div>
+                    <div id="rec-best-roll-time" class="mono-num text-xl md:text-2xl font-black text-emerald-400">—</div>
+                </div>
+
+                <div class="bg-[#0D1021] border border-white/15 rounded-2xl p-3.5 flex items-center justify-between">
+                    <div>
+                        <div id="rec-max-streak-title" class="text-[11px] uppercase tracking-wider font-extrabold text-slate-400">Максимальна серія</div>
+                        <div id="rec-max-streak-sub" class="text-xs text-slate-300 mt-0.5">Поспіль без помилок</div>
+                    </div>
+                    <div id="rec-max-streak" class="mono-num text-xl md:text-2xl font-black text-amber-300">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО РЕЗУЛЬТАТІВ -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-[#0A0D1C]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="relative w-full max-w-[380px] bg-[#1E2444] border border-white/20 rounded-3xl p-5 md:p-6 text-center shadow-2xl">
+            <button type="button" id="btn-close-result" onclick="closeResultModal()" class="absolute top-4 right-4 w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white font-bold flex items-center justify-center cursor-pointer" title="Закрити вікно результатів">✕</button>
+            <div id="modal-badge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                Пройдено!
+            </div>
+
+            <div id="modal-main-value" class="mono-num text-3xl md:text-4xl font-black text-white mb-1">
+                06.42s
+            </div>
+            <p id="modal-sub-value" class="text-slate-300 text-xs md:text-sm mb-3">
+                Середній час: 1.28s на кидок
+            </p>
+
+            <div id="modal-breakdown" class="bg-[#0D1021] border border-white/10 rounded-2xl p-2.5 mb-4 max-h-[120px] overflow-y-auto flex flex-wrap justify-center gap-1.5 text-xs mono-num">
+            </div>
+
+            <div class="flex gap-2">
+                <button type="button" id="btn-result-settings" onclick="openSettingsModal()" class="px-4 bg-white/10 hover:bg-white/15 border border-white/20 text-white active:scale-95 transition-all font-bold text-xs md:text-sm py-3 rounded-2xl cursor-pointer" title="Змінити налаштування">
+                    ⚙
+                </button>
+                <button type="button" id="btn-result-again" onclick="startGame()" class="flex-1 bg-white text-[#161B33] hover:bg-slate-100 active:scale-95 transition-all font-black text-sm md:text-base py-3 rounded-2xl shadow-[0_4px_0_#94A3B8] uppercase tracking-wider cursor-pointer">
+                    Ще раз
+                </button>
+            </div>
+            <div id="result-kbd-hint" class="hidden md:block mt-2 text-[11px] text-slate-400">
+                Натисни Enter або Пробіл для швидкого рестарту
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Позиції крапок на грані кубика в нормалізованих координатах (0.0 .. 1.0)
+         */
+        const PIP_COORDS = {
+            1: [[0.5, 0.5]],
+            2: [[0.72, 0.28], [0.28, 0.72]],
+            3: [[0.72, 0.28], [0.5, 0.5], [0.28, 0.72]],
+            4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]],
+            5: [[0.28, 0.28], [0.72, 0.28], [0.5, 0.5], [0.28, 0.72], [0.72, 0.72]],
+            6: [[0.28, 0.25], [0.72, 0.25], [0.28, 0.5], [0.72, 0.5], [0.28, 0.75], [0.72, 0.75]]
+        };
+
+        /**
+         * Двомовний словник локалізації інтерфейсу (українська за замовчуванням + англійська)
+         */
+        const I18N = {
+            uk: {
+                pageTitle: 'Dice Roll — Тренажер усного рахунку',
+                secUnit: 'с',
+                modeEndlessBtn: '∞ Серія',
+                exitTitle: 'Вийти в меню (Почати гру / Налаштування раунду)',
+                recordsTitleAttr: 'Відкрити таблицю рекордів',
+                recordPrefix: '🏆 Рекорд:',
+                streakPrefix: '🏆 Серія:',
+                liveStreak: (n) => `🔥 Серія: ${n}`,
+                endlessBadge: '∞ БЕЗ ЛІМІТУ',
+                mobileSumLabel: 'Сума',
+                desktopSumLabel: 'Сума 4 кубиків',
+                clearTitle: 'Стерти',
+                startPlay: 'Грати',
+                startSettings: '⚙ Налаштування раунду',
+                startKbdHint: 'Можна натиснути Enter або Пробіл',
+                startEndlessPill: '<span>∞</span> Нескінченний режим • Серія та час на спробу',
+                startEndlessDesc: 'Без обмеження кількості спроб і без рахунку сердечок. Збирай серію правильних відповідей — таймер показує час на поточну спробу.',
+                startLimitPill: (n, w, sec) => `<span>⏳</span> ${n} ${w} • Ліміт ${sec}с`,
+                startLimitDesc: (n, w, sec) => `Встигни правильно скласти ${n} ${w} за ${sec} сек! Якщо таймер дійде до нуля раніше — поразка.`,
+                startNoLimitPill: (n, w) => `<span>🎲</span> ${n} ${w} • Без ліміту часу`,
+                startNoLimitDesc: (n, w) => `Швидко склади крапки на 4 білих кубиках (${n} ${w}). Миттєвий перехід при введенні правильної суми!`,
+                settingsModalTitle: 'Налаштування раунду',
+                settingsRollsLabel: 'Кількість кидків (1 – 100)',
+                settingsCustomRollsLabel: 'Своє число:',
+                settingsTimeLabel: 'Ліміт часу на всі кидки',
+                timePresetNone: '∞ Без',
+                settingsCustomTimeLabel: 'Свій ліміт (сек, 0 = ∞):',
+                settingsApply: 'Застосувати',
+                recordsModalTitle: 'Лідерство',
+                tabRecRolls: 'Налаштовувана',
+                tabRecEndless: '∞ Нескінченність',
+                recBestRollTitle: 'Найкращий кидок',
+                recBestRollSub: 'Найшвидша правильна відповідь',
+                recMaxStreakTitle: 'Максимальна серія',
+                recMaxStreakSub: 'Поспіль без помилок',
+                storageWarning: 'Браузер блокує локальне сховище (наприклад, у режимі інкогніто) — рекорди зберігаються лише до закриття вкладки.',
+                noRecordsYet: 'Поки немає збережених проходжень. Заверши раунд, щоб зафіксувати рекорд.',
+                recTimeLimit: (sec) => `ліміт ${sec}с`,
+                recNoLimit: 'без ліміту (∞)',
+                recAvgPerRoll: (avg) => `сер. ${avg}s на кидок`,
+                closeResultTitle: 'Закрити вікно результатів',
+                resultSettingsTitle: 'Змінити налаштування',
+                resultAgain: 'Ще раз',
+                resultKbdHint: 'Натисни Enter або Пробіл для швидкого рестарту',
+                streakResetHint: (n) => `Скидання серії (${n})!`,
+                wrongHint: 'Неправильно!',
+                livesLeftHint: (n) => `Помилка! Залишилось: ${n}`,
+                resPassed: 'Пройдено!',
+                resNewRecord: '🏆 Новий рекорд!',
+                resTimeout: '⏳ Час вийшов!',
+                resNoLives: '💔 Спроби закінчились',
+                resSubWithLimit: (sec, left, avg) => `Вклався в ліміт ${sec}с (запас ${left}s • сер. ${avg}s)`,
+                resSubNoLimit: (avg) => `Середня швидкість: ${avg}s на кидок`,
+                resTimeoutMain: (done, total) => `${done} з ${total}`,
+                resTimeoutSub: (sec, ans) => `Не встиг за ${sec}с (остання відповідь: ${ans})`,
+                resNoLivesMain: (ans) => `Відповідь: ${ans}`,
+                resNoLivesSub: (dice, ans) => `Випало: ${dice.join(' + ')} = ${ans}`,
+                resNoRollsCompleted: 'Жодного кидка не завершено',
+                pluralRoll: (n) => {
+                    const mod10 = n % 10;
+                    const mod100 = n % 100;
+                    if (mod10 === 1 && mod100 !== 11) return 'кидок';
+                    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'кидки';
+                    return 'кидків';
+                }
+            },
+            en: {
+                pageTitle: 'Dice Roll — Mental Math Trainer',
+                secUnit: 's',
+                modeEndlessBtn: '∞ Streak',
+                exitTitle: 'Exit to menu (Start game / Round setup)',
+                recordsTitleAttr: 'Open leaderboard',
+                recordPrefix: '🏆 Best:',
+                streakPrefix: '🏆 Streak:',
+                liveStreak: (n) => `🔥 Streak: ${n}`,
+                endlessBadge: '∞ ENDLESS',
+                mobileSumLabel: 'Sum',
+                desktopSumLabel: 'Sum of 4 dice',
+                clearTitle: 'Clear',
+                startPlay: 'Play',
+                startSettings: '⚙ Round setup',
+                startKbdHint: 'Press Enter or Space to start',
+                startEndlessPill: '<span>∞</span> Endless mode • Streak & roll timer',
+                startEndlessDesc: 'No attempt limit and no hearts counter. Build a streak of right answers — timer tracks each roll.',
+                startLimitPill: (n, w, sec) => `<span>⏳</span> ${n} ${w} • ${sec}s limit`,
+                startLimitDesc: (n, w, sec) => `Add up ${n} ${w} within ${sec}s! If the timer hits zero first, you lose.`,
+                startNoLimitPill: (n, w) => `<span>🎲</span> ${n} ${w} • No time limit`,
+                startNoLimitDesc: (n, w) => `Quickly add up the dots on 4 white dice (${n} ${w}). Advances instantly on the right sum!`,
+                settingsModalTitle: 'Round setup',
+                settingsRollsLabel: 'Number of rolls (1 – 100)',
+                settingsCustomRollsLabel: 'Custom count:',
+                settingsTimeLabel: 'Time limit for all rolls',
+                timePresetNone: '∞ None',
+                settingsCustomTimeLabel: 'Custom limit (sec, 0 = ∞):',
+                settingsApply: 'Apply',
+                recordsModalTitle: 'Leaderboard',
+                tabRecRolls: 'Custom Round',
+                tabRecEndless: '∞ Endless',
+                recBestRollTitle: 'Fastest roll',
+                recBestRollSub: 'Quickest single right answer',
+                recMaxStreakTitle: 'Best streak',
+                recMaxStreakSub: 'In a row without mistakes',
+                storageWarning: 'Local storage is blocked by your browser (e.g., Incognito mode) — records persist only until the tab closes.',
+                noRecordsYet: 'No saved runs yet. Complete a round to set a record.',
+                recTimeLimit: (sec) => `${sec}s limit`,
+                recNoLimit: 'no limit (∞)',
+                recAvgPerRoll: (avg) => `avg ${avg}s / roll`,
+                closeResultTitle: 'Close results',
+                resultSettingsTitle: 'Change settings',
+                resultAgain: 'Play again',
+                resultKbdHint: 'Press Enter or Space for quick restart',
+                streakResetHint: (n) => `Streak reset (${n})!`,
+                wrongHint: 'Wrong!',
+                livesLeftHint: (n) => `Wrong! Lives left: ${n}`,
+                resPassed: 'Completed!',
+                resNewRecord: '🏆 New record!',
+                resTimeout: '⏳ Time is up!',
+                resNoLives: '💔 Out of lives',
+                resSubWithLimit: (sec, left, avg) => `Beat the ${sec}s limit (${left}s left • avg ${avg}s)`,
+                resSubNoLimit: (avg) => `Average speed: ${avg}s per roll`,
+                resTimeoutMain: (done, total) => `${done} of ${total}`,
+                resTimeoutSub: (sec, ans) => `Ran out of ${sec}s (last answer: ${ans})`,
+                resNoLivesMain: (ans) => `Answer: ${ans}`,
+                resNoLivesSub: (dice, ans) => `Rolled: ${dice.join(' + ')} = ${ans}`,
+                resNoRollsCompleted: 'No rolls completed',
+                pluralRoll: (n) => (n === 1 ? 'roll' : 'rolls')
+            }
+        };
+
+        const gameState = {
+            lang: 'uk',           // Основна мова за замовчуванням — українська ('uk' | 'en')
+            phase: 'idle',        // 'idle' | 'playing' | 'finished'
+            gameMode: 'rolls',    // 'rolls' (раунд на N кидків) | 'endless' (нескінченна серія)
+            totalRounds: 5,       // Кількість кидків (1..100)
+            timeLimitSec: 0,      // Ліміт часу в секундах для режиму 'rolls' (0 = без ліміту ∞)
+            streak: 0,            // Поточна серія правильних відповідей у режимі 'endless'
+            bestStreak: 0,        // Найкраща серія в режимі 'endless'
+            bestSingleRollMs: 0,  // Найкращий час одного кидка в режимі 'endless' (мс)
+            recordsTab: 'rolls',  // Активна вкладка у вікні лідерства ('rolls' | 'endless')
+            dice: [5, 3, 6, 2],
+            targetSum: 16,
+            currentInput: '',
+            lives: 3,
+            roundIndex: 0,
+            gameStartTime: 0,
+            roundStartTime: 0,
+            accumulatedMs: 0,
+            history: [],
+            timerRaf: null,
+            animProgress: 1,
+            animRaf: null,
+            dieRotations: [-0.04, 0.035, 0.03, -0.045],
+            bestRecords: {},      // Ключ виду "5_0" -> { rolls, timeLimitSec, bestMs, avgMs }
+            storageAvailable: true
+        };
+
+        let tempSettingsRolls = 5;
+        let tempSettingsTime = 0;
+
+        function tr() {
+            return I18N[gameState.lang] || I18N.uk;
+        }
+
+        const canvas = document.getElementById('dice-canvas');
+        const ctx = canvas.getContext('2d', { alpha: true });
+
+        function getCurrentRecordKey() {
+            return `${gameState.totalRounds}_${gameState.timeLimitSec}`;
+        }
+
+        function formatDuration(ms) {
+            const safeMs = Math.max(0, ms);
+            const totalSeconds = safeMs / 1000;
+            if (totalSeconds >= 60) {
+                const mins = Math.floor(totalSeconds / 60);
+                const secs = (totalSeconds % 60).toFixed(2).padStart(5, '0');
+                return `${mins}:${secs}`;
+            }
+            return `${totalSeconds.toFixed(2).padStart(5, '0')}s`;
+        }
+
+        function saveRecords() {
+            try {
+                window.localStorage.setItem('diceroll_v4_records', JSON.stringify(gameState.bestRecords));
+                window.localStorage.setItem('diceroll_v4_best_streak', String(gameState.bestStreak));
+                window.localStorage.setItem('diceroll_v4_best_roll_ms', String(gameState.bestSingleRollMs));
+                window.localStorage.setItem('diceroll_v4_mode', gameState.gameMode);
+                window.localStorage.setItem('diceroll_v4_rolls', String(gameState.totalRounds));
+                window.localStorage.setItem('diceroll_v4_time', String(gameState.timeLimitSec));
+                window.localStorage.setItem('diceroll_v4_lang', gameState.lang);
+            } catch (e) {
+                gameState.storageAvailable = false;
+            }
+        }
+
+        // Завантаження збережених рекордів, серії, мови та налаштувань
+        function loadRecords() {
+            const loadedRecords = {};
+            try {
+                const probeKey = '__diceroll_storage_probe__';
+                window.localStorage.setItem(probeKey, '1');
+                window.localStorage.removeItem(probeKey);
+                gameState.storageAvailable = true;
+
+                const savedLang = window.localStorage.getItem('diceroll_v4_lang');
+                if (savedLang === 'uk' || savedLang === 'en') {
+                    gameState.lang = savedLang;
+                } else {
+                    gameState.lang = 'uk';
+                }
+
+                const raw = window.localStorage.getItem('diceroll_v4_records');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        Object.keys(parsed).forEach(key => {
+                            const val = parsed[key];
+                            if (typeof val === 'number' && val > 0) {
+                                const [rStr, tStr] = key.split('_');
+                                const r = Math.min(100, Math.max(1, parseInt(rStr, 10) || 5));
+                                const t = Math.min(600, Math.max(0, parseInt(tStr, 10) || 0));
+                                const normKey = `${r}_${t}`;
+                                if (!loadedRecords[normKey] || val < loadedRecords[normKey].bestMs) {
+                                    loadedRecords[normKey] = {
+                                        rolls: r,
+                                        timeLimitSec: t,
+                                        bestMs: Math.round(val),
+                                        avgMs: Math.round(val / r)
+                                    };
+                                }
+                            } else if (val && typeof val.bestMs === 'number' && val.bestMs > 0) {
+                                const r = Math.min(100, Math.max(1, parseInt(val.rolls, 10) || parseInt(key.split('_')[0], 10) || 5));
+                                const t = Math.min(600, Math.max(0, parseInt(val.timeLimitSec, 10) || parseInt(key.split('_')[1], 10) || 0));
+                                const normKey = `${r}_${t}`;
+                                const bestMs = Math.round(val.bestMs);
+                                if (!loadedRecords[normKey] || bestMs < loadedRecords[normKey].bestMs) {
+                                    loadedRecords[normKey] = {
+                                        rolls: r,
+                                        timeLimitSec: t,
+                                        bestMs,
+                                        avgMs: Math.round(val.avgMs || bestMs / r)
+                                    };
+                                }
+                            }
+                        });
+                    }
+                }
+                gameState.bestRecords = loadedRecords;
+
+                const savedMode = window.localStorage.getItem('diceroll_v4_mode');
+                if (savedMode === 'rolls' || savedMode === 'endless') {
+                    gameState.gameMode = savedMode;
+                }
+
+                const savedRolls = parseInt(window.localStorage.getItem('diceroll_v4_rolls'), 10);
+                const savedTime = parseInt(window.localStorage.getItem('diceroll_v4_time'), 10);
+                const savedBestStreak = parseInt(window.localStorage.getItem('diceroll_v4_best_streak'), 10);
+                const savedBestRollMs = parseInt(window.localStorage.getItem('diceroll_v4_best_roll_ms'), 10);
+
+                if (!isNaN(savedRolls) && savedRolls >= 1 && savedRolls <= 100) {
+                    gameState.totalRounds = savedRolls;
+                }
+                if (!isNaN(savedTime) && savedTime >= 0 && savedTime <= 600) {
+                    gameState.timeLimitSec = savedTime;
+                }
+                if (!isNaN(savedBestStreak) && savedBestStreak >= 0) {
+                    gameState.bestStreak = savedBestStreak;
+                }
+                if (!isNaN(savedBestRollMs) && savedBestRollMs > 0) {
+                    gameState.bestSingleRollMs = savedBestRollMs;
+                }
+            } catch (e) {
+                gameState.storageAvailable = false;
+            }
+            applyLanguageTexts();
+            syncConfigUI();
+            updateRecordBadge();
+        }
+
+        // Перемикання мови інтерфейсу (UA / EN)
+        function setLanguage(lang) {
+            if (!I18N[lang]) return;
+            gameState.lang = lang;
+            try {
+                window.localStorage.setItem('diceroll_v4_lang', lang);
+            } catch (e) {}
+            applyLanguageTexts();
+            syncConfigUI();
+            if (!document.getElementById('records-modal').classList.contains('hidden')) {
+                renderRecordsModal();
+            }
+        }
+
+        function applyLanguageTexts() {
+            const t = tr();
+            document.documentElement.lang = gameState.lang;
+            document.title = t.pageTitle;
+
+            ['uk', 'en'].forEach(code => {
+                const btn = document.getElementById(`btn-lang-${code}`);
+                if (!btn) return;
+                btn.className = code === gameState.lang
+                    ? 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg bg-white text-[#161B33] transition-all cursor-pointer'
+                    : 'px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg text-slate-300 hover:text-white transition-all cursor-pointer';
+            });
+
+            document.getElementById('btn-mode-endless').textContent = t.modeEndlessBtn;
+            document.getElementById('btn-exit-round').title = t.exitTitle;
+            document.getElementById('best-record-badge').title = t.recordsTitleAttr;
+
+            document.getElementById('mobile-sum-label').textContent = t.mobileSumLabel;
+            document.getElementById('desktop-sum-label').textContent = t.desktopSumLabel;
+            document.getElementById('btn-pad-clear').title = t.clearTitle;
+
+            document.getElementById('btn-start-play').textContent = t.startPlay;
+            document.getElementById('btn-start-settings').textContent = t.startSettings;
+            document.getElementById('start-kbd-hint').textContent = t.startKbdHint;
+
+            // Модальне вікно налаштувань
+            document.getElementById('settings-modal-title').textContent = t.settingsModalTitle;
+            document.getElementById('settings-rolls-label').textContent = t.settingsRollsLabel;
+            document.getElementById('settings-custom-rolls-label').textContent = t.settingsCustomRollsLabel;
+            document.getElementById('settings-time-label').textContent = t.settingsTimeLabel;
+            document.getElementById('time-preset-0').textContent = t.timePresetNone;
+            document.getElementById('time-preset-10').textContent = `10${t.secUnit}`;
+            document.getElementById('time-preset-15').textContent = `15${t.secUnit}`;
+            document.getElementById('time-preset-30').textContent = `30${t.secUnit}`;
+            document.getElementById('settings-custom-time-label').textContent = t.settingsCustomTimeLabel;
+            document.getElementById('btn-settings-apply').textContent = t.settingsApply;
+
+            // Модальне вікно лідерства
+            document.getElementById('records-modal-title').textContent = t.recordsModalTitle;
+            document.getElementById('tab-rec-rolls').textContent = t.tabRecRolls;
+            document.getElementById('tab-rec-endless').textContent = t.tabRecEndless;
+            document.getElementById('rec-best-roll-title').textContent = t.recBestRollTitle;
+            document.getElementById('rec-best-roll-sub').textContent = t.recBestRollSub;
+            document.getElementById('rec-max-streak-title').textContent = t.recMaxStreakTitle;
+            document.getElementById('rec-max-streak-sub').textContent = t.recMaxStreakSub;
+
+            // Модальне вікно результатів
+            document.getElementById('btn-close-result').title = t.closeResultTitle;
+            document.getElementById('btn-result-settings').title = t.resultSettingsTitle;
+            document.getElementById('btn-result-again').textContent = t.resultAgain;
+            document.getElementById('result-kbd-hint').textContent = t.resultKbdHint;
+        }
+
+        function updateRecordBadge() {
+            const t = tr();
+            const el = document.getElementById('best-record-badge');
+            if (gameState.gameMode === 'endless') {
+                el.textContent = gameState.bestStreak > 0
+                    ? `${t.streakPrefix} ${gameState.bestStreak}`
+                    : `${t.recordPrefix} —`;
+                return;
+            }
+            const rec = gameState.bestRecords[getCurrentRecordKey()];
+            el.textContent = rec && rec.bestMs
+                ? `🏆 ${(rec.bestMs / 1000).toFixed(2)}s`
+                : `${t.recordPrefix} —`;
+        }
+
+        // Перемикання режимів: 'rolls' (N кидків) / 'endless' (нескінченна серія)
+        function setGameMode(mode) {
+            if (mode !== 'rolls' && mode !== 'endless') return;
+            gameState.gameMode = mode;
+            saveRecords();
+
+            if (gameState.phase === 'playing') {
+                stopTimerLoop();
+                gameState.phase = 'idle';
+                gameState.currentInput = '';
+                renderAnswerDisplay();
+                document.getElementById('btn-exit-round').classList.add('hidden');
+                document.getElementById('start-screen').classList.remove('hidden');
+            }
+            syncConfigUI();
+        }
+
+        // Відкриття та керування модальним вікном лідерства
+        function openRecordsModal() {
+            gameState.recordsTab = gameState.gameMode === 'endless' ? 'endless' : 'rolls';
+            switchRecordsTab(gameState.recordsTab);
+            renderRecordsModal();
+            document.getElementById('records-modal').classList.remove('hidden');
+        }
+
+        function closeRecordsModal() {
+            document.getElementById('records-modal').classList.add('hidden');
+        }
+
+        function switchRecordsTab(tab) {
+            gameState.recordsTab = tab;
+            const tabRolls = document.getElementById('tab-rec-rolls');
+            const tabEndless = document.getElementById('tab-rec-endless');
+            const panelRolls = document.getElementById('records-panel-rolls');
+            const panelEndless = document.getElementById('records-panel-endless');
+
+            if (tab === 'endless') {
+                tabEndless.className = 'py-2 rounded-xl bg-white text-[#161B33] transition-all cursor-pointer';
+                tabRolls.className = 'py-2 rounded-xl text-slate-300 hover:text-white transition-all cursor-pointer';
+                panelEndless.classList.remove('hidden');
+                panelRolls.classList.add('hidden');
+            } else {
+                tabRolls.className = 'py-2 rounded-xl bg-white text-[#161B33] transition-all cursor-pointer';
+                tabEndless.className = 'py-2 rounded-xl text-slate-300 hover:text-white transition-all cursor-pointer';
+                panelRolls.classList.remove('hidden');
+                panelEndless.classList.add('hidden');
+            }
+        }
+
+        function renderRecordsModal() {
+            const t = tr();
+            const listEl = document.getElementById('records-panel-rolls');
+            const bestRollEl = document.getElementById('rec-best-roll-time');
+            const maxStreakEl = document.getElementById('rec-max-streak');
+
+            const entries = Object.entries(gameState.bestRecords)
+                .filter(([, item]) => item && typeof item.bestMs === 'number' && item.bestMs > 0)
+                .map(([key, item]) => ({
+                    key,
+                    rolls: item.rolls,
+                    timeLimitSec: item.timeLimitSec,
+                    bestMs: item.bestMs,
+                    avgMs: item.avgMs || Math.round(item.bestMs / Math.max(1, item.rolls))
+                }))
+                .sort((a, b) => a.rolls - b.rolls || a.timeLimitSec - b.timeLimitSec);
+
+            const storageNote = !gameState.storageAvailable
+                ? `<div class="bg-amber-500/15 border border-amber-400/30 text-amber-200 rounded-xl px-3 py-2 text-[11px] mb-2">${t.storageWarning}</div>`
+                : '';
+
+            if (entries.length === 0) {
+                listEl.innerHTML = `${storageNote}<div class="bg-[#0D1021] border border-white/10 rounded-2xl p-4 text-center text-xs text-slate-400">${t.noRecordsYet}</div>`;
+            } else {
+                listEl.innerHTML = storageNote;
+                entries.forEach(entry => {
+                    const timeLabel = entry.timeLimitSec > 0 ? t.recTimeLimit(entry.timeLimitSec) : t.recNoLimit;
+                    const avgSecStr = (entry.avgMs / 1000).toFixed(2);
+                    const row = document.createElement('div');
+                    row.className = 'bg-[#0D1021] border border-white/15 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2';
+                    row.innerHTML = `
+                        <div>
+                            <div class="mono-num text-sm font-black text-white">${entry.rolls} ${pluralizeRolls(entry.rolls)} • <span class="text-amber-300">${timeLabel}</span></div>
+                            <div class="text-[11px] text-slate-400 mono-num">${t.recAvgPerRoll(avgSecStr)}</div>
+                        </div>
+                        <div class="mono-num text-base md:text-lg font-black text-emerald-400">${(entry.bestMs / 1000).toFixed(2)}s</div>
+                    `;
+                    listEl.appendChild(row);
+                });
+            }
+
+            bestRollEl.textContent = gameState.bestSingleRollMs > 0
+                ? `${(gameState.bestSingleRollMs / 1000).toFixed(2)}s`
+                : '—';
+            maxStreakEl.textContent = String(gameState.bestStreak || 0);
+        }
+
+        // Відкриття та закриття модального вікна налаштувань
+        function openSettingsModal() {
+            document.getElementById('result-modal').classList.add('hidden');
+            tempSettingsRolls = gameState.totalRounds;
+            tempSettingsTime = gameState.timeLimitSec;
+            document.getElementById('custom-rolls-input').value = tempSettingsRolls;
+            document.getElementById('custom-time-input').value = tempSettingsTime;
+            highlightSettingButtons();
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function selectRollPreset(val) {
+            tempSettingsRolls = val;
+            document.getElementById('custom-rolls-input').value = val;
+            highlightSettingButtons();
+        }
+
+        function onCustomRollsInput(rawVal) {
+            const parsed = parseInt(rawVal, 10);
+            if (!isNaN(parsed)) {
+                tempSettingsRolls = Math.min(100, Math.max(1, parsed));
+            }
+            highlightSettingButtons();
+        }
+
+        function selectTimePreset(sec) {
+            tempSettingsTime = sec;
+            document.getElementById('custom-time-input').value = sec;
+            highlightSettingButtons();
+        }
+
+        function onCustomTimeInput(rawVal) {
+            const parsed = parseInt(rawVal, 10);
+            if (!isNaN(parsed)) {
+                tempSettingsTime = Math.min(600, Math.max(0, parsed));
+            }
+            highlightSettingButtons();
+        }
+
+        function highlightSettingButtons() {
+            document.querySelectorAll('.roll-preset-btn').forEach(btn => {
+                const v = parseInt(btn.dataset.rollPreset, 10);
+                btn.className = v === tempSettingsRolls
+                    ? 'roll-preset-btn py-2 rounded-xl font-black text-sm border border-white bg-white text-[#161B33] cursor-pointer'
+                    : 'roll-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 hover:border-white/35 cursor-pointer';
+            });
+            document.querySelectorAll('.time-preset-btn').forEach(btn => {
+                const v = parseInt(btn.dataset.timePreset, 10);
+                btn.className = v === tempSettingsTime
+                    ? 'time-preset-btn py-2 rounded-xl font-black text-sm border border-amber-300 bg-amber-300 text-[#161B33] cursor-pointer'
+                    : 'time-preset-btn py-2 rounded-xl font-black text-sm border border-white/15 bg-[#0D1021] text-slate-200 hover:border-white/35 cursor-pointer';
+            });
+        }
+
+        // Тільки застосовує налаштування і повертає до стартового екрана раунду
+        function applySettingsOnly() {
+            const rollsInput = parseInt(document.getElementById('custom-rolls-input').value, 10);
+            const timeInput = parseInt(document.getElementById('custom-time-input').value, 10);
+
+            gameState.totalRounds = !isNaN(rollsInput) ? Math.min(100, Math.max(1, rollsInput)) : 5;
+            gameState.timeLimitSec = !isNaN(timeInput) ? Math.min(600, Math.max(0, timeInput)) : 0;
+            gameState.gameMode = 'rolls';
+            saveRecords();
+
+            stopTimerLoop();
+            gameState.phase = 'idle';
+            gameState.roundIndex = 0;
+            gameState.lives = 3;
+            gameState.currentInput = '';
+            renderAnswerDisplay();
+
+            closeSettingsModal();
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('btn-exit-round').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            syncConfigUI();
+        }
+
+        // Оновлення плашок налаштувань у шапці та на стартовому екрані
+        function syncConfigUI() {
+            const t = tr();
+            const btnRolls = document.getElementById('btn-mode-rolls');
+            const btnEndless = document.getElementById('btn-mode-endless');
+            const startPill = document.getElementById('start-mode-pill');
+            const startDesc = document.getElementById('start-desc');
+            const timerText = document.getElementById('timer-text');
+            const timerIcon = document.getElementById('timer-icon');
+            const timerWrapper = document.getElementById('timer-wrapper');
+
+            const rollsWord = pluralizeRolls(gameState.totalRounds);
+            btnRolls.innerHTML = `<span class="mono-num">${gameState.totalRounds}</span> ${rollsWord}`;
+
+            if (gameState.gameMode === 'endless') {
+                btnEndless.className = 'px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-white text-[#161B33] transition-all cursor-pointer';
+                btnRolls.className = 'px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg text-slate-300 hover:text-white transition-all cursor-pointer';
+
+                startPill.innerHTML = t.startEndlessPill;
+                startDesc.textContent = t.startEndlessDesc;
+
+                if (gameState.phase !== 'playing') {
+                    timerIcon.textContent = '🎯';
+                    timerText.textContent = '00.00s';
+                    timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-sky-400 transition-colors';
+                }
+            } else {
+                btnRolls.className = 'px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-white text-[#161B33] transition-all cursor-pointer';
+                btnEndless.className = 'px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg text-slate-300 hover:text-white transition-all cursor-pointer';
+
+                if (gameState.timeLimitSec > 0) {
+                    startPill.innerHTML = t.startLimitPill(gameState.totalRounds, rollsWord, gameState.timeLimitSec);
+                    startDesc.textContent = t.startLimitDesc(gameState.totalRounds, rollsWord, gameState.timeLimitSec);
+                    if (gameState.phase !== 'playing') {
+                        timerIcon.textContent = '⏳';
+                        timerText.textContent = formatDuration(gameState.timeLimitSec * 1000);
+                        timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-amber-300 transition-colors';
+                    }
+                } else {
+                    startPill.innerHTML = t.startNoLimitPill(gameState.totalRounds, rollsWord);
+                    startDesc.textContent = t.startNoLimitDesc(gameState.totalRounds, rollsWord);
+                    if (gameState.phase !== 'playing') {
+                        timerIcon.textContent = '⏱';
+                        timerText.textContent = '00.00s';
+                        timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-emerald-400 transition-colors';
+                    }
+                }
+            }
+
+            updateStatusBar();
+            updateRecordBadge();
+        }
+
+        function pluralizeRolls(n) {
+            return tr().pluralRoll(n);
+        }
+
+        // Обчислення адаптивного розміру Canvas під поточний екран
+        function resizeDiceCanvas() {
+            const arena = document.getElementById('arena-panel');
+            if (!arena) return;
+
+            const rect = arena.getBoundingClientRect();
+            const isMobile = window.innerWidth < 768;
+
+            const availW = isMobile ? (rect.width - 132) : (rect.width - 48);
+            const availH = isMobile ? (rect.height - 20) : (rect.height - 44);
+
+            const maxSide = isMobile ? 215 : 320;
+            const side = Math.max(126, Math.min(availW, availH, maxSide));
+
+            const dpr = Math.min(window.devicePixelRatio || 1, 3);
+            canvas.style.width = `${side}px`;
+            canvas.style.height = `${side}px`;
+            canvas.width = Math.round(side * dpr);
+            canvas.height = Math.round(side * dpr);
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawDiceScene(side);
+        }
+
+        // Малювання округленого прямокутника на Canvas
+        function traceRoundedRect(context, x, y, w, h, r) {
+            const radius = Math.min(r, w / 2, h / 2);
+            context.beginPath();
+            context.moveTo(x + radius, y);
+            context.arcTo(x + w, y, x + w, y + h, radius);
+            context.arcTo(x + w, y + h, x, y + h, radius);
+            context.arcTo(x, y + h, x, y, radius);
+            context.arcTo(x, y, x + w, y, radius);
+            context.closePath();
+        }
+
+        // Рендер 4 об'ємних білих кубиків з темно-синіми крапками на HTML5 Canvas
+        function drawDiceScene(side) {
+            ctx.clearRect(0, 0, side, side);
+
+            const padding = side * 0.045;
+            const gap = side * 0.065;
+            const cellSize = (side - padding * 2 - gap) / 2;
+
+            const positions = [
+                { x: padding, y: padding },
+                { x: padding + cellSize + gap, y: padding },
+                { x: padding, y: padding + cellSize + gap },
+                { x: padding + cellSize + gap, y: padding + cellSize + gap }
+            ];
+
+            const t = gameState.animProgress;
+            const scale = t < 1 ? (0.82 + 0.18 * Math.sin(t * Math.PI * 0.5)) : 1;
+
+            for (let i = 0; i < 4; i++) {
+                const value = gameState.dice[i] || 1;
+                const pos = positions[i];
+                const cx = pos.x + cellSize / 2;
+                const cy = pos.y + cellSize / 2;
+                const rot = t < 1 ? gameState.dieRotations[i] * (1 - t) * 2.5 : 0;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(rot);
+                ctx.scale(scale, scale);
+
+                const half = cellSize / 2;
+                const corner = cellSize * 0.21;
+                const depth = Math.max(3, cellSize * 0.055);
+
+                // 1. Нижня 3D-грань (об'єм кубика)
+                traceRoundedRect(ctx, -half, -half + depth, cellSize, cellSize, corner);
+                ctx.fillStyle = '#CBD5E1';
+                ctx.fill();
+
+                // 2. Основна біла лицьова грань кубика
+                traceRoundedRect(ctx, -half, -half, cellSize, cellSize, corner);
+                const faceGrad = ctx.createLinearGradient(-half, -half, half, half);
+                faceGrad.addColorStop(0, '#FFFFFF');
+                faceGrad.addColorStop(1, '#F1F5F9');
+                ctx.fillStyle = faceGrad;
+                ctx.fill();
+
+                // 3. Чіткий контрастний контур
+                ctx.lineWidth = Math.max(1.5, cellSize * 0.022);
+                ctx.strokeStyle = '#94A3B8';
+                ctx.stroke();
+
+                // 4. Темно-сині крапки (#1E293B) з легким об'ємом
+                const pips = PIP_COORDS[value] || [];
+                const pipRadius = cellSize * 0.092;
+
+                for (let p = 0; p < pips.length; p++) {
+                    const px = -half + pips[p][0] * cellSize;
+                    const py = -half + pips[p][1] * cellSize;
+
+                    ctx.beginPath();
+                    ctx.arc(px, py + 0.8, pipRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(px, py, pipRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#1E293B';
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function triggerDiceAnimation() {
+            if (gameState.animRaf) cancelAnimationFrame(gameState.animRaf);
+            gameState.animProgress = 0;
+            const animStart = performance.now();
+            const duration = 180;
+
+            function step(now) {
+                const elapsed = now - animStart;
+                gameState.animProgress = Math.min(1, elapsed / duration);
+                const side = parseFloat(canvas.style.width) || 200;
+                drawDiceScene(side);
+                if (gameState.animProgress < 1) {
+                    gameState.animRaf = requestAnimationFrame(step);
+                }
+            }
+            gameState.animRaf = requestAnimationFrame(step);
+        }
+
+        function updateStatusBar() {
+            const t = tr();
+            const livesEl = document.getElementById('lives-container');
+            const roundEl = document.getElementById('round-counter');
+
+            if (gameState.gameMode === 'endless') {
+                livesEl.innerHTML = `<span class="text-sky-400 mono-num">${t.liveStreak(gameState.streak)}</span>`;
+                roundEl.textContent = t.endlessBadge;
+                return;
+            }
+
+            let heartsHtml = '';
+            for (let i = 0; i < 3; i++) {
+                if (i < gameState.lives) {
+                    heartsHtml += '<span class="text-rose-500">❤️</span>';
+                } else {
+                    heartsHtml += '<span class="opacity-25 grayscale">🖤</span>';
+                }
+            }
+            livesEl.innerHTML = heartsHtml;
+            const currentDisplayRound = gameState.phase === 'idle'
+                ? 1
+                : Math.min(gameState.roundIndex + 1, gameState.totalRounds);
+            roundEl.textContent = `${currentDisplayRound} / ${gameState.totalRounds}`;
+        }
+
+        function renderAnswerDisplay() {
+            const val = gameState.currentInput;
+            const mText = document.getElementById('mobile-answer-text');
+            const dText = document.getElementById('desktop-answer-text');
+
+            if (val === '') {
+                if (mText) {
+                    mText.textContent = '?';
+                    mText.className = 'text-slate-500';
+                }
+                if (dText) {
+                    dText.textContent = '?';
+                    dText.className = 'text-slate-500';
+                }
+            } else {
+                if (mText) {
+                    mText.textContent = val;
+                    mText.className = 'text-white';
+                }
+                if (dText) {
+                    dText.textContent = val;
+                    dText.className = 'text-white';
+                }
+            }
+        }
+
+        function setHints(text, colorClass) {
+            const mHint = document.getElementById('mobile-hint');
+            const dHint = document.getElementById('desktop-hint');
+            if (mHint) {
+                mHint.textContent = text;
+                mHint.className = `mt-1 text-[11px] font-bold h-4 ${colorClass}`;
+            }
+            if (dHint) {
+                dHint.textContent = text;
+                dHint.className = `text-xs font-bold mt-0.5 ${colorClass}`;
+            }
+        }
+
+        function flashAnswerBoxes(cls) {
+            const boxes = [
+                document.getElementById('mobile-answer-box'),
+                document.getElementById('desktop-answer-box')
+            ].filter(Boolean);
+
+            boxes.forEach(box => {
+                box.classList.remove('input-error', 'input-success');
+                void box.offsetWidth;
+                box.classList.add(cls);
+            });
+
+            setTimeout(() => {
+                boxes.forEach(box => box.classList.remove(cls));
+            }, 260);
+        }
+
+        function rollNextDice() {
+            gameState.dice = [
+                Math.floor(Math.random() * 6) + 1,
+                Math.floor(Math.random() * 6) + 1,
+                Math.floor(Math.random() * 6) + 1,
+                Math.floor(Math.random() * 6) + 1
+            ];
+            gameState.targetSum = gameState.dice.reduce((a, b) => a + b, 0);
+            gameState.currentInput = '';
+            gameState.roundStartTime = performance.now();
+
+            renderAnswerDisplay();
+            setHints('4 – 24', 'text-slate-400');
+            updateStatusBar();
+            triggerDiceAnimation();
+        }
+
+        function startTimerLoop() {
+            if (gameState.timerRaf) cancelAnimationFrame(gameState.timerRaf);
+            const timerText = document.getElementById('timer-text');
+            const timerIcon = document.getElementById('timer-icon');
+            const timerWrapper = document.getElementById('timer-wrapper');
+
+            function tick(now) {
+                if (gameState.phase !== 'playing') return;
+
+                if (gameState.gameMode === 'endless') {
+                    const attemptMs = now - gameState.roundStartTime;
+                    timerIcon.textContent = '🎯';
+                    timerText.textContent = formatDuration(attemptMs);
+                    timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-sky-400 transition-colors';
+                    gameState.timerRaf = requestAnimationFrame(tick);
+                    return;
+                }
+
+                const totalElapsed = now - gameState.gameStartTime;
+
+                if (gameState.timeLimitSec > 0) {
+                    const limitMs = gameState.timeLimitSec * 1000;
+                    const remainingMs = limitMs - totalElapsed;
+
+                    if (remainingMs <= 0) {
+                        timerText.textContent = '00.00s';
+                        timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-rose-500 transition-colors';
+                        gameState.accumulatedMs = limitMs;
+                        stopTimerLoop();
+                        endGame(false, 'timeout');
+                        return;
+                    }
+
+                    timerIcon.textContent = '⏳';
+                    timerText.textContent = formatDuration(remainingMs);
+                    if (remainingMs <= 3000) {
+                        timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-rose-400 animate-pulse transition-colors';
+                    } else {
+                        timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-amber-300 transition-colors';
+                    }
+                } else {
+                    timerIcon.textContent = '⏱';
+                    timerText.textContent = formatDuration(totalElapsed);
+                    timerWrapper.className = 'flex items-center justify-end gap-1.5 mono-num text-sm md:text-xl font-black text-emerald-400 transition-colors';
+                }
+
+                gameState.timerRaf = requestAnimationFrame(tick);
+            }
+            gameState.timerRaf = requestAnimationFrame(tick);
+        }
+
+        function stopTimerLoop() {
+            if (gameState.timerRaf) {
+                cancelAnimationFrame(gameState.timerRaf);
+                gameState.timerRaf = null;
+            }
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('records-modal').classList.add('hidden');
+            document.getElementById('btn-exit-round').classList.remove('hidden');
+
+            gameState.phase = 'playing';
+            gameState.lives = 3;
+            gameState.streak = 0;
+            gameState.roundIndex = 0;
+            gameState.history = [];
+            gameState.accumulatedMs = 0;
+            gameState.gameStartTime = performance.now();
+
+            rollNextDice();
+            startTimerLoop();
+        }
+
+        function closeResultModal() {
+            document.getElementById('result-modal').classList.add('hidden');
+            exitToStartMenu();
+        }
+
+        // Вихід із поточного раунду у стартове меню (Грати / Налаштування раунду)
+        function exitToStartMenu() {
+            stopTimerLoop();
+            gameState.phase = 'idle';
+            gameState.roundIndex = 0;
+            gameState.lives = 3;
+            gameState.streak = 0;
+            gameState.currentInput = '';
+            renderAnswerDisplay();
+            setHints('4 – 24', 'text-slate-400');
+
+            document.getElementById('btn-exit-round').classList.add('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('records-modal').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            syncConfigUI();
+        }
+
+        function handleDigit(digit) {
+            if (gameState.phase !== 'playing') return;
+            if (gameState.currentInput.length === 0 && digit === '0') return;
+            if (gameState.currentInput.length >= 2) return;
+
+            gameState.currentInput += digit;
+            renderAnswerDisplay();
+            evaluateCurrentInput(false);
+        }
+
+        function handleClear() {
+            if (gameState.phase !== 'playing') return;
+            if (gameState.currentInput.length > 0) {
+                gameState.currentInput = gameState.currentInput.slice(0, -1);
+                renderAnswerDisplay();
+            }
+        }
+
+        function evaluateCurrentInput(isManualConfirm) {
+            if (gameState.currentInput === '') return;
+
+            const entered = parseInt(gameState.currentInput, 10);
+            const target = gameState.targetSum;
+
+            if (entered === target) {
+                onCorrectGuess();
+                return;
+            }
+
+            if (isManualConfirm || gameState.currentInput.length === 2 || (target < 10 && gameState.currentInput.length === 1)) {
+                onWrongGuess();
+            }
+        }
+
+        function onCorrectGuess() {
+            const now = performance.now();
+            const roundDuration = now - gameState.roundStartTime;
+
+            gameState.history.push({
+                dice: [...gameState.dice],
+                sum: gameState.targetSum,
+                ms: roundDuration
+            });
+
+            flashAnswerBoxes('input-success');
+
+            if (gameState.gameMode === 'endless') {
+                gameState.streak += 1;
+                let recordUpdated = false;
+                if (gameState.streak > gameState.bestStreak) {
+                    gameState.bestStreak = gameState.streak;
+                    recordUpdated = true;
+                }
+                if (roundDuration > 0 && (gameState.bestSingleRollMs <= 0 || roundDuration < gameState.bestSingleRollMs)) {
+                    gameState.bestSingleRollMs = Math.round(roundDuration);
+                    recordUpdated = true;
+                }
+                if (recordUpdated) {
+                    saveRecords();
+                    updateRecordBadge();
+                }
+                setTimeout(() => {
+                    if (gameState.phase === 'playing') {
+                        rollNextDice();
+                    }
+                }, 90);
+                return;
+            }
+
+            gameState.roundIndex += 1;
+
+            if (gameState.roundIndex >= gameState.totalRounds) {
+                gameState.accumulatedMs = now - gameState.gameStartTime;
+                stopTimerLoop();
+                endGame(true, 'completed');
+            } else {
+                setTimeout(() => {
+                    if (gameState.phase === 'playing') {
+                        rollNextDice();
+                    }
+                }, 90);
+            }
+        }
+
+        function onWrongGuess() {
+            const t = tr();
+            gameState.currentInput = '';
+            renderAnswerDisplay();
+            flashAnswerBoxes('input-error');
+
+            // У нескінченному режимі немає кількості спроб: помилка скидає серію й оновлює кубики
+            if (gameState.gameMode === 'endless') {
+                const prevStreak = gameState.streak;
+                gameState.streak = 0;
+                updateStatusBar();
+                setHints(prevStreak > 0 ? t.streakResetHint(prevStreak) : t.wrongHint, 'text-rose-400');
+                gameState.roundStartTime = performance.now();
+                gameState.dice = [
+                    Math.floor(Math.random() * 6) + 1,
+                    Math.floor(Math.random() * 6) + 1,
+                    Math.floor(Math.random() * 6) + 1,
+                    Math.floor(Math.random() * 6) + 1
+                ];
+                gameState.targetSum = gameState.dice.reduce((a, b) => a + b, 0);
+                triggerDiceAnimation();
+                startTimerLoop();
+                return;
+            }
+
+            gameState.lives -= 1;
+            updateStatusBar();
+            setHints(t.livesLeftHint(gameState.lives), 'text-rose-400');
+
+            if (gameState.lives <= 0) {
+                gameState.accumulatedMs = performance.now() - gameState.gameStartTime;
+                stopTimerLoop();
+                endGame(false, 'lives');
+            }
+        }
+
+        function endGame(isVictory, reason) {
+            const t = tr();
+            gameState.phase = 'finished';
+            stopTimerLoop();
+            document.getElementById('btn-exit-round').classList.add('hidden');
+
+            const modal = document.getElementById('result-modal');
+            const badge = document.getElementById('modal-badge');
+            const mainVal = document.getElementById('modal-main-value');
+            const subVal = document.getElementById('modal-sub-value');
+            const breakdown = document.getElementById('modal-breakdown');
+
+            if (isVictory) {
+                badge.textContent = t.resPassed;
+                badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+                mainVal.textContent = formatDuration(gameState.accumulatedMs);
+
+                const avgSec = (gameState.accumulatedMs / gameState.totalRounds / 1000).toFixed(2);
+                if (gameState.timeLimitSec > 0) {
+                    const leftSec = Math.max(0, (gameState.timeLimitSec * 1000 - gameState.accumulatedMs) / 1000).toFixed(2);
+                    subVal.textContent = t.resSubWithLimit(gameState.timeLimitSec, leftSec, avgSec);
+                } else {
+                    subVal.textContent = t.resSubNoLimit(avgSec);
+                }
+
+                const recKey = getCurrentRecordKey();
+                const prevRec = gameState.bestRecords[recKey];
+                if (!prevRec || gameState.accumulatedMs < prevRec.bestMs) {
+                    gameState.bestRecords[recKey] = {
+                        rolls: gameState.totalRounds,
+                        timeLimitSec: gameState.timeLimitSec,
+                        bestMs: Math.round(gameState.accumulatedMs),
+                        avgMs: Math.round(gameState.accumulatedMs / Math.max(1, gameState.totalRounds))
+                    };
+                    saveRecords();
+                    badge.textContent = t.resNewRecord;
+                }
+            } else if (reason === 'timeout') {
+                badge.textContent = t.resTimeout;
+                badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-rose-500/20 text-rose-300 border border-rose-400/30';
+                mainVal.textContent = t.resTimeoutMain(gameState.history.length, gameState.totalRounds);
+                subVal.textContent = t.resTimeoutSub(gameState.timeLimitSec, gameState.targetSum);
+            } else {
+                badge.textContent = t.resNoLives;
+                badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-rose-500/20 text-rose-300 border border-rose-400/30';
+                mainVal.textContent = t.resNoLivesMain(gameState.targetSum);
+                subVal.textContent = t.resNoLivesSub(gameState.dice, gameState.targetSum);
+            }
+
+            breakdown.innerHTML = '';
+            if (gameState.history.length > 0) {
+                gameState.history.forEach((item, idx) => {
+                    const pill = document.createElement('span');
+                    pill.className = 'bg-white/10 text-slate-200 px-2.5 py-1 rounded-lg';
+                    pill.textContent = `#${idx + 1}: ${item.sum} (${(item.ms / 1000).toFixed(2)}s)`;
+                    breakdown.appendChild(pill);
+                });
+            } else {
+                breakdown.innerHTML = `<span class="text-slate-400">${t.resNoRollsCompleted}</span>`;
+            }
+
+            updateRecordBadge();
+            modal.classList.remove('hidden');
+        }
+
+        function animateKeyVisual(keySelector) {
+            const btn = document.querySelector(`[data-key="${keySelector}"]`);
+            if (!btn) return;
+            btn.classList.add('is-pressed');
+            setTimeout(() => btn.classList.remove('is-pressed'), 100);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const settingsOpen = !document.getElementById('settings-modal').classList.contains('hidden');
+                const recordsOpen = !document.getElementById('records-modal').classList.contains('hidden');
+                const resultOpen = !document.getElementById('result-modal').classList.contains('hidden');
+                if (settingsOpen) {
+                    closeSettingsModal();
+                    return;
+                }
+                if (recordsOpen) {
+                    closeRecordsModal();
+                    return;
+                }
+                if (resultOpen) {
+                    closeResultModal();
+                    return;
+                }
+                if (gameState.phase === 'playing') {
+                    exitToStartMenu();
+                    return;
+                }
+            }
+
+            const settingsOpen = !document.getElementById('settings-modal').classList.contains('hidden');
+            const recordsOpen = !document.getElementById('records-modal').classList.contains('hidden');
+            if (settingsOpen) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applySettingsOnly();
+                }
+                return;
+            }
+            if (recordsOpen) return;
+
+            if (gameState.phase !== 'playing') {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    startGame();
+                }
+                return;
+            }
+
+            if (e.key >= '0' && e.key <= '9') {
+                e.preventDefault();
+                animateKeyVisual(e.key);
+                handleDigit(e.key);
+            } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                e.preventDefault();
+                animateKeyVisual('Backspace');
+                handleClear();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                evaluateCurrentInput(true);
+            }
+        });
+
+        window.addEventListener('resize', resizeDiceCanvas);
+
+        window.onload = function () {
+            loadRecords();
+            resizeDiceCanvas();
+        };
+    </script>
+</body>
+</html>
